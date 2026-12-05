@@ -1,17 +1,20 @@
 # DSH-Proxy —— 让 DeepSeek Harness 不开 TUN 也能走代理
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![platform](https://img.shields.io/badge/platform-Windows-lightgrey)
+
 参考同目录的 `agy_proxy`（Antigravity 的免 TUN 代理补丁）做的另一套实现，目标同样是：
 **只让这一个应用走代理、不接管系统流量、不开 TUN、不需要管理员权限。**
 
 ```
-D:\AI_workspace\dsh_proxy\
+dsh-proxy\
 ├─ dsh-proxy.cmd              ← 双击这个启动（会先起本地代理桥，再拉起 DSH）
 ├─ install-shortcut.ps1       ← 可选：在桌面创建快捷方式
 ├─ config\dsh_proxy.json      ← 唯一需要改的文件：代理端口
 ├─ src\
 │   ├─ launcher.ps1           ← 启动器：读配置 → 起桥 → 注入代理参数/环境变量 → 启动 → 收摊
 │   ├─ bridge.mjs             ← 本地代理桥：127.0.0.1 上的免认证 HTTP 代理 → 转发到你的上游
-│   ├─ node-proxy.cjs         ← Node 层补丁：让 ws / http.request 也走代理（NODE_OPTIONS 预加载）
+│   ├─ node-proxy.cjs         ← 可选：Node 层补丁（DSH 会过滤 NODE_OPTIONS，见第 6 节）
 │   └─ selftest.mjs           ← 链路自检：确认“桥 → 上游 → 外网”通不通
 ├─ test\                      ← 自测用的小工具（SOCKS5 桩服务、假应用）
 └─ native\                    ← 可选：DLL 级 Hook 版本（实验性，需自备编译器，见文末）
@@ -165,7 +168,21 @@ Winsock 层直接改道到 SOCKS5/HTTP 上游，并注入子进程。适合“�
 
 ## 9. 参考
 
-- `agy_proxy`（同目录）：Antigravity 的免 TUN 代理补丁，DLL 侧载 + Winsock Hook 的完整实现。
+- `agy_proxy`：Antigravity 的免 TUN 代理补丁，DLL 侧载 + Winsock Hook 的完整实现（本项目 `native\` 的思路来源）。
 - Node 官方文档：`NODE_USE_ENV_PROXY` / `--use-env-proxy`（Node 24 起对 `fetch`、`http(s)` 生效）。
 - Chromium：`--proxy-server` / `--proxy-bypass-list`。
 - SOCKS5：RFC 1928；用户名密码认证：RFC 1929。
+
+## 10. 许可
+
+本项目采用 [MIT License](LICENSE)。
+
+`native\third_party\` 下的第三方组件保留各自许可：
+
+| 组件 | 许可 | 用途 |
+|---|---|---|
+| [MinHook](https://github.com/TsudaKageyu/minhook) | BSD-2-Clause | API Hooking |
+| [nlohmann/json](https://github.com/nlohmann/json) | MIT | 配置解析 |
+
+> 与 DeepSeek、Antigravity 均无隶属关系；本项目只操作本机进程的代理配置，不修改任何应用文件。
+
