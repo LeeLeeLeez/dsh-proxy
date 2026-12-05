@@ -71,7 +71,9 @@ DeepSeek Harness    │  Chromium 层     --proxy-server     │──┐
 
 3. 双击 `dsh-proxy.cmd`。窗口里会依次打印：代理桥就绪 → 自检结果 → 启动 DSH → DSH 退出后自动关闭桥。
 
-4. 嫌每次都要双击这个 cmd，就运行一次 `install-shortcut.ps1` 建个桌面快捷方式。
+4. 嫌每次都要双击这个 cmd，就运行一次 `install-shortcut.ps1` 建个桌面快捷方式：图标取自 DSH、控制台最小化启动、DSH 退出后自动收摊。想删掉用 `-Remove`。
+
+   已经在运行时再双击不会报错（会提示“已经在运行”）；DSH 已退出但上次的桥还占着端口时，启动器会自动清理残留。
 
 只想验证代理通不通、不启动 DSH：
 
@@ -112,7 +114,8 @@ DeepSeek Harness    │  Chromium 层     --proxy-server     │──┐
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| `端口 17890 已被占用` | 上次的桥没退干净，或另开了一份：换 `bridge.port`，或在任务管理器结束残留 `node.exe` |
+| 端口 17890 已被占用 | 上次的桥没退干净，或另开了一份：换 `bridge.port`。新版启动器会自动清理自己的残留桥 |
+| 报 `bad option: --proxy-server=...` | 环境里有 `ELECTRON_RUN_AS_NODE=1`（某些 IDE / 自动化工具会设置），DSH 会退化成纯 Node 模式。启动器已自动清理，若仍出现请检查是从哪个终端启动的 |
 | 自检 `[FAIL]` + `连接上游 127.0.0.1:xxxx 失败` | 代理软件没开、端口填错 |
 | `上游不是 SOCKS5（收到版本 72）` | 填到了 HTTP 端口（V2RayN 10809）：把 `type` 改成 `http` |
 | `上游认证失败` | `username` / `password` 不对 |

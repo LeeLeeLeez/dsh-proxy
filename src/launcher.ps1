@@ -123,9 +123,31 @@ Write-Step "本地桥   : http://127.0.0.1:$bridgePort"
 Write-Step "运行时   : $($nodeHost.Label) -> $($nodeHost.File)"
 
 if (Test-PortOpen -HostName '127.0.0.1' -PortNumber $bridgePort -TimeoutMs 500) {
-    Write-Warn2 "端口 $bridgePort 已被占用，可能已有一个 DSH-Proxy 在运行。"
-    Write-Step "如果确认没有，请改配置里的 bridge.port，或关掉占用该端口的进程后重试。"
-    exit 3
+    # 重复双击 / 已经由本启动器拉起过：不要报错吓人，直接提示已在运行
+    $runningDsh = Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue
+    if ($runningDsh) {
+        Write-Head "已经在运行"
+        Write-Step "检测到代理桥（端口 $bridgePort）与 DeepSeek Harness 都在运行，无需重复启动。"
+        Write-Step "如需切换代理，请先完全退出 DSH（含托盘图标）再打开本启动器。"
+        exit 0
+    }
+
+    # DSH 已退出但桥还在：多半是启动器被强制结束（关窗口/任务管理器）留下的孤儿进程，自动清理
+    $ownerPid = (Get-NetTCPConnection -LocalPort $bridgePort -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess
+    if ($ownerPid) {
+        $ownerProc = Get-CimInstance Win32_Process -Filter "ProcessId=$ownerPid" -ErrorAction SilentlyContinue
+        if ($ownerProc -and $ownerProc.Name -eq 'node.exe' -and $ownerProc.CommandLine -match 'bridge\.mjs') {
+            Write-Step "发现上次残留的代理桥 (pid=$ownerPid)，正在清理..."
+            Stop-Process -Id $ownerPid -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Milliseconds 800
+        }
+    }
+
+    if (Test-PortOpen -HostName '127.0.0.1' -PortNumber $bridgePort -TimeoutMs 500) {
+        Write-Warn2 "端口 $bridgePort 被其他程序占用（不是本工具的桥）。"
+        Write-Step "请改配置里的 bridge.port，或在任务管理器结束占用该端口的进程后重试。"
+        exit 3
+    }
 }
 
 # ---------------------------------------------------------------- 启动桥
@@ -192,9 +214,19 @@ $noProxyList = 'localhost,127.0.0.1,::1'
 # ---------------------------------------------------------------- 环境变量（Node 侧）
 $envBackup = @{}
 foreach ($name in @('NODE_USE_ENV_PROXY', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY',
-                    'http_proxy', 'https_proxy', 'no_proxy', 'NODE_OPTIONS', 'DSH_PROXY_BRIDGE')) {
+                    'http_proxy', 'https_proxy', 'no_proxy', 'NODE_OPTIONS', 'DSH_PROXY_BRIDGE',
+                    'ELECTRON_RUN_AS_NODE')) {
     $envBackup[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
+
+# 从被“污染”的终端（例如某些 IDE / 自动化工具会把 ELECTRON_RUN_AS_NODE 留在环境里）启动时，
+# 这个变量会让 Electron 应用退化成纯 Node 模式，从而拒绝 --proxy-server（报 bad option）。
+# 启动 DSH 前必须清掉它；NODE_OPTIONS 也一并清理，避免把父进程的预加载塞给应用。
+if ($env:ELECTRON_RUN_AS_NODE) {
+    Write-Step "已清理父进程遗留的 ELECTRON_RUN_AS_NODE（否则 DSH 会以纯 Node 模式启动）"
+    Remove-Item -Path 'Env:ELECTRON_RUN_AS_NODE' -ErrorAction SilentlyContinue
+}
+Remove-Item -Path 'Env:NODE_OPTIONS' -ErrorAction SilentlyContinue
 
 $useEnvProxy = -not $NoEnvProxy
 if ($useEnvProxy) {
@@ -306,6 +338,8 @@ try {
     $psiApp.Arguments = ($quoted -join ' ')
     $psiApp.UseShellExecute = $false
     $psiApp.WorkingDirectory = (Split-Path -Parent $appPath)
+    # 快捷方式以最小化启动 cmd 时，不把“最小化”传染给 DSH 主窗口
+    try { $psiApp.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Normal } catch { }
     $appProc = [System.Diagnostics.Process]::Start($psiApp)
     Write-Step "已启动 (pid=$($appProc.Id))，关闭 DSH 后本窗口自动退出。"
     $appProc.WaitForExit()
