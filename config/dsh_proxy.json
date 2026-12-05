@@ -1,0 +1,33 @@
+{
+  "_comment": "DSH-Proxy 配置。改完重启 dsh-proxy.cmd 即生效。proxy 填你自己的代理软件端口（Clash/V2Ray 的混合端口通常 socks5 和 http 都支持）。",
+  "proxy": {
+    "type": "socks5",
+    "host": "127.0.0.1",
+    "port": 7892,
+    "username": "",
+    "password": ""
+  },
+  "bridge": {
+    "host": "127.0.0.1",
+    "port": 17890
+  },
+  "chromium": {
+    "append_proxy_switch": true
+  },
+  "node_preload": false,
+  "timeouts": {
+    "connect_ms": 8000,
+    "handshake_ms": 8000
+  },
+  "log_level": "debug",
+  "log": {
+    "dir": ""
+  },
+  "runtime": {
+    "node": ""
+  },
+  "app": {
+    "path": "D:\\Program Files (x86)\\DSH\\DeepSeek Harness.exe",
+    "args": []
+  }
+}
